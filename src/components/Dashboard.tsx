@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
-import type { FormEvent, CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { FormEvent, CSSProperties, KeyboardEvent, ReactNode } from "react";
 import {
   Activity, Bell, ChevronDown, CloudSun, Droplets, LayoutDashboard,
   Map, MapPin, Mountain, Settings, Sprout, Thermometer, Wind, Leaf,
@@ -51,11 +51,16 @@ export default function Dashboard() {
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [units, setUnits] = useState("metric");
   const [searchText, setSearchText] = useState("");
+  const chatEndRef = useRef<HTMLDivElement>(null);
 
   const selectCell = useCallback((cell:Cell|null) => setSelectedCell(cell), []);
   const layerLabel = useMemo(() => ({
     temperature:"Temperatura", humidity:"Humedad relativa", wind:"Velocidad del viento", elevation:"Altitud"
   }[layer]), [layer]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, assistantLoading, activeView]);
 
   const navigate = (id:View|"mapa") => {
     setActiveNav(id);
@@ -193,7 +198,16 @@ export default function Dashboard() {
 
         {activeView === "alertas" && <div className="content"><PageHeading eyebrow="MONITOREO Y PREVENCIÓN" title="Alertas" description="Consulta las alertas generadas para tus zonas agrícolas."/><div className="panel" style={{marginTop:20}}><div className="panel-heading"><div><h3>Centro de alertas</h3><p>Las alertas se habilitarán cuando se conecten los datos y las reglas de riesgo.</p></div><span className="nav-count">0 activas</span></div><div className="empty-selection" style={{height:260}}><div className="empty-icon"><Bell size={22}/></div><strong>No hay alertas disponibles</strong><p>Esta demostración todavía no calcula riesgos meteorológicos ni genera notificaciones.</p></div><div className="source-box"><ShieldAlert size={16}/><span>No se están evaluando condiciones reales. No utilizar esta pantalla para tomar decisiones agrícolas.</span></div></div></div>}
 
-        {activeView === "asistente" && <div className="content"><PageHeading eyebrow="INTELIGENCIA CLIMÁTICA" title="ANDES GUARD AI" description="Consulta e interpreta la información meteorológica de la Cordillera Blanca."/><div className="panel assistant-panel" style={{marginTop:20}}><div className="assistant-header"><div className="brand-mark"><Activity size={19}/></div><div style={{flex:1}}><strong style={{fontSize:13}}>ANDES GUARD AI</strong><div style={{fontSize:10,color:"#89958c",marginTop:3}}>Multi-proveedor · Fallback automático · Historial solo en esta sesión</div></div><span style={{fontSize:10,color:"#64736a",background:"#f1f4f1",padding:"6px 9px",borderRadius:20}}>AI Provider Manager</span></div><div className="assistant-messages">{messages.map((m,i) => <div key={i} className={`assistant-message ${m.role === "user" ? "user" : "bot"}`}>{m.text}</div>)}{assistantLoading && <div className="assistant-message bot assistant-thinking">Analizando tu consulta…</div>}</div><div className="assistant-context">Contexto actual: {layerLabel} · Índice temporal {timeIndex+1}/792 · {selectedCell ? `Celda ${selectedCell.row}, ${selectedCell.col}` : "Sin celda seleccionada"}</div><form onSubmit={sendMessage} className="assistant-form"><input value={chatInput} onChange={e => setChatInput(e.target.value)} disabled={assistantLoading} maxLength={1200} placeholder="Ej. ¿Qué significa la humedad relativa?" className="assistant-input" /><button className="assistant-send" type="submit" disabled={assistantLoading || !chatInput.trim()}><Send size={15}/>Enviar</button></form><p className="assistant-disclaimer">El asistente está limitado a inteligencia climática y agricultura relacionada con el clima. Utiliza datos históricos de prueba; no sustituye un pronóstico operativo ni asesoría agronómica profesional.</p></div></div>}
+        {activeView === "asistente" && <div className="content"><PageHeading eyebrow="INTELIGENCIA CLIMÁTICA" title="ANDES GUARD AI" description="Consulta e interpreta la información meteorológica de la Cordillera Blanca."/><div className="panel assistant-panel" style={{marginTop:20}}><div className="assistant-header"><div className="brand-mark"><Activity size={19}/></div><div style={{flex:1}}><strong style={{fontSize:13}}>ANDES GUARD AI</strong><div style={{fontSize:10,color:"#89958c",marginTop:3}}>Multi-proveedor · Fallback automático · Historial solo en esta sesión</div></div><span style={{fontSize:10,color:"#64736a",background:"#f1f4f1",padding:"6px 9px",borderRadius:20}}>AI Provider Manager</span></div><div className="assistant-messages">{messages.map((m,i) => <div key={i} className={`assistant-message ${m.role === "user" ? "user" : "bot"}`}><MessageContent text={m.text}/></div>)}{assistantLoading && <div className="assistant-message bot assistant-thinking"><span className="typing-dots"><i/><i/><i/></span>Analizando información climática…</div>}<div ref={chatEndRef}/></div><div className="assistant-context">Contexto actual: {layerLabel} · Índice temporal {timeIndex+1}/792 · {selectedCell ? `Celda ${selectedCell.row}, ${selectedCell.col}` : "Sin celda seleccionada"}</div>{messages.length === 1 && <div className="assistant-suggestions">
+              <span>Consultas sugeridas</span>
+              <button type="button" onClick={() => setChatInput("¿Dónde se encuentra la Cordillera Blanca?")}>Ubicación de la Cordillera Blanca</button>
+              <button type="button" onClick={() => setChatInput("¿Qué diferencia existe entre temperatura y humedad relativa?")}>Temperatura y humedad</button>
+              <button type="button" onClick={() => setChatInput("¿Cómo interpreto la velocidad del viento en el mapa?")}>Interpretar el viento</button>
+            </div>}
+            <form onSubmit={sendMessage} className="assistant-form">
+              <textarea value={chatInput} onChange={e => setChatInput(e.target.value)} onKeyDown={(e:KeyboardEvent<HTMLTextAreaElement>) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (chatInput.trim() && !assistantLoading) e.currentTarget.form?.requestSubmit(); } }} disabled={assistantLoading} maxLength={1200} rows={2} placeholder="Pregunta sobre clima, GFS, relieve o agricultura…" className="assistant-input" />
+              <button className="assistant-send" type="submit" disabled={assistantLoading || !chatInput.trim()}><Send size={15}/>Enviar</button>
+            </form><p className="assistant-disclaimer">El asistente está limitado a inteligencia climática y agricultura relacionada con el clima. Utiliza datos históricos de prueba; no sustituye un pronóstico operativo ni asesoría agronómica profesional.</p></div></div>}
 
         {activeView === "configuracion" && <div className="content"><PageHeading eyebrow="PREFERENCIAS" title="Configuración" description="Administra las preferencias locales de esta demostración."/><div className="panel" style={{marginTop:20,display:"grid",gap:0}}><div style={settingRowStyle}><div><strong style={settingTitleStyle}>Notificaciones</strong><p style={smallMuted}>Mostrar el indicador visual de notificaciones.</p></div><input type="checkbox" checked={notificationsEnabled} onChange={e => setNotificationsEnabled(e.target.checked)}/></div><div style={settingRowStyle}><div><strong style={settingTitleStyle}>Unidades de visualización</strong><p style={smallMuted}>Preferencia local; aún no modifica los valores del dataset.</p></div><select value={units} onChange={e => setUnits(e.target.value)} style={selectStyle}><option value="metric">Métricas</option><option value="imperial">Imperiales</option></select></div><div style={settingRowStyle}><div><strong style={settingTitleStyle}>Zona de monitoreo</strong><p style={smallMuted}>Dominio geográfico de esta versión.</p></div><span style={{fontSize:12,color:"#526157"}}>Cordillera Blanca</span></div></div></div>}
       </section>
@@ -201,6 +215,55 @@ export default function Dashboard() {
       {terrainModal && <div style={modalBackdropStyle} role="presentation" onMouseDown={e => {if (e.target === e.currentTarget) setTerrainModal(false);}}><form onSubmit={addTerrain} style={modalStyle}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:18}}><div><div className="eyebrow">NUEVA PARCELA</div><h2 style={{fontFamily:"Manrope",fontSize:18,margin:"5px 0 0"}}>Agregar terreno</h2></div><button type="button" style={closeButtonStyle} onClick={() => setTerrainModal(false)} aria-label="Cerrar"><X size={18}/></button></div><label style={fieldLabelStyle}>Nombre del terreno<input required value={terrainName} onChange={e => setTerrainName(e.target.value)} placeholder="Ej. Parcela Norte" style={textInputStyle}/></label><label style={fieldLabelStyle}>Cultivo principal<input required value={terrainCrop} onChange={e => setTerrainCrop(e.target.value)} placeholder="Ej. Papa" style={textInputStyle}/></label><label style={fieldLabelStyle}>Área (hectáreas)<input required type="number" min="0.01" step="0.01" value={terrainArea} onChange={e => setTerrainArea(e.target.value)} placeholder="Ej. 2.5" style={textInputStyle}/></label><label style={fieldLabelStyle}>Referencia de ubicación<input value={terrainLocation} onChange={e => setTerrainLocation(e.target.value)} placeholder="Ej. Callejón de Huaylas" style={textInputStyle}/></label><div style={{display:"flex",justifyContent:"flex-end",gap:9,marginTop:20}}><button type="button" style={secondaryButtonStyle} onClick={() => setTerrainModal(false)}>Cancelar</button><button type="submit" style={primaryButtonStyle}><Plus size={15}/>Guardar terreno</button></div><p style={{...smallMuted,marginTop:12}}>Registro local de demostración. No se guarda en una base de datos.</p></form></div>}
     </main>
   );
+}
+
+
+function MessageContent({ text }: { text: string }) {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const blocks: ReactNode[] = [];
+  const inline = (value: string): ReactNode[] => {
+    const parts = value.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g);
+    return parts.map((part, index) => {
+      if (part.startsWith("**") && part.endsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
+      if (part.startsWith("*") && part.endsWith("*")) return <em key={index}>{part.slice(1, -1)}</em>;
+      if (part.startsWith("`") && part.endsWith("`")) return <code key={index}>{part.slice(1, -1)}</code>;
+      return <span key={index}>{part}</span>;
+    });
+  };
+
+  for (let i = 0; i < lines.length;) {
+    const line = lines[i].trim();
+    if (!line) { i++; continue; }
+
+    if (line.startsWith("|") && i + 1 < lines.length && /^\|?[\s:|-]+\|?$/.test(lines[i + 1].trim())) {
+      const tableLines: string[] = [line];
+      i += 2;
+      while (i < lines.length && lines[i].trim().startsWith("|")) tableLines.push(lines[i++].trim());
+      const rows = tableLines.map(row => row.replace(/^\|/, "").replace(/\|$/, "").split("|").map(cell => cell.trim()));
+      blocks.push(<div className="assistant-table-wrap" key={`table-${i}`}><table className="assistant-table"><thead><tr>{rows[0].map((cell, j) => <th key={j}>{inline(cell)}</th>)}</tr></thead><tbody>{rows.slice(1).map((row, r) => <tr key={r}>{row.map((cell, j) => <td key={j}>{inline(cell)}</td>)}</tr>)}</tbody></table></div>);
+      continue;
+    }
+
+    if (/^#{1,3}\s/.test(line)) {
+      blocks.push(<strong className="assistant-heading" key={i}>{inline(line.replace(/^#{1,3}\s/, ""))}</strong>);
+      i++; continue;
+    }
+
+    if (/^[-*]\s/.test(line)) {
+      const items: ReactNode[] = [];
+      while (i < lines.length && /^[-*]\s/.test(lines[i].trim())) {
+        items.push(<li key={i}>{inline(lines[i].trim().replace(/^[-*]\s/, ""))}</li>);
+        i++;
+      }
+      blocks.push(<ul className="assistant-list" key={`list-${i}`}>{items}</ul>);
+      continue;
+    }
+
+    blocks.push(<p className="assistant-paragraph" key={i}>{inline(line)}</p>);
+    i++;
+  }
+
+  return <div className="assistant-rich-text">{blocks}</div>;
 }
 
 function PageHeading({eyebrow,title,description}:{eyebrow:string;title:string;description:string}) {

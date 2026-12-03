@@ -97,6 +97,9 @@ export default function ComparisonView() {
     const right = makeMap(modelContainer.current);
     gfsMap.current = left;
     modelMap.current = right;
+    const resizeObserver = new ResizeObserver(() => { left.resize(); right.resize(); });
+    resizeObserver.observe(gfsContainer.current);
+    resizeObserver.observe(modelContainer.current);
     left.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     right.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     const sync = (source: MapLibreMap, target: MapLibreMap) => source.on("move", () => {
@@ -127,6 +130,7 @@ export default function ComparisonView() {
       ready();
     });
     return () => {
+      resizeObserver.disconnect();
       left.remove(); right.remove();
       gfsMap.current = null; modelMap.current = null;
     };
