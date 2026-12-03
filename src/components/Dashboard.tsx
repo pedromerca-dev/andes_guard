@@ -6,12 +6,13 @@ import {
   Activity, Bell, ChevronDown, CloudSun, Droplets, LayoutDashboard,
   Map, MapPin, Mountain, Settings, Sprout, Thermometer, Wind, Leaf,
   CalendarDays, Menu, ArrowUpRight, ShieldAlert, Clock3, Plus, X,
-  Send, CheckCircle2, Trash2
+  Send, CheckCircle2, Trash2, GitCompareArrows
 } from "lucide-react";
 import ClimateMap from "./ClimateMap";
+import ComparisonView from "./ComparisonView";
 
 type Layer = "temperature" | "humidity" | "wind" | "elevation";
-type View = "dashboard" | "terrenos" | "alertas" | "asistente" | "configuracion";
+type View = "dashboard" | "comparador" | "terrenos" | "alertas" | "asistente" | "configuracion";
 type Cell = { lat:number; lon:number; value:number; row:number; col:number; altitude?:number };
 type Terrain = { id:number; name:string; crop:string; area:string; location:string };
 type ChatMessage = { role:"assistant"|"user"; text:string };
@@ -19,6 +20,7 @@ type ChatMessage = { role:"assistant"|"user"; text:string };
 const navItems: { id:View|"mapa"; label:string; icon:typeof LayoutDashboard }[] = [
   { id:"dashboard", label:"Dashboard", icon:LayoutDashboard },
   { id:"mapa", label:"Mapa climático", icon:Map },
+  { id:"comparador", label:"Comparador", icon:GitCompareArrows },
   { id:"terrenos", label:"Mis terrenos", icon:Sprout },
   { id:"alertas", label:"Alertas", icon:Bell },
   { id:"asistente", label:"Asistente IA", icon:Activity },
@@ -41,8 +43,9 @@ export default function Dashboard() {
   const [terrains, setTerrains] = useState<Terrain[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([
-    { role:"assistant", text:"Hola. Soy el asistente demostrativo de ANDES GUARD. Próximamente podré ayudarte a interpretar las condiciones climáticas de tus terrenos." }
+    { role:"assistant", text:"Hola. Soy ANDES GUARD AI. Puedo ayudarte a interpretar las variables meteorológicas, los datos GFS, el relieve y las condiciones climáticas de la Cordillera Blanca." }
   ]);
+  const [assistantLoading, setAssistantLoading] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [units, setUnits] = useState("metric");
   const [searchText, setSearchText] = useState("");
@@ -76,17 +79,39 @@ export default function Dashboard() {
     setTerrainName(""); setTerrainCrop(""); setTerrainArea(""); setTerrainLocation(""); setTerrainModal(false);
   };
 
-  const sendMessage = (event:FormEvent<HTMLFormElement>) => {
+  const sendMessage = async (event:FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const question = chatInput.trim();
-    if (!question) return;
-    setMessages(current => [...current, { role:"user", text:question }, {
-      role:"assistant", text:"Esta es una respuesta de demostración. El asistente todavía no está conectado a un modelo de IA ni a datos meteorológicos. Cuando integremos esos servicios podré responder usando las condiciones de tu zona."
-    }]);
+    if (!question || assistantLoading) return;
+    const previousMessages = messages;
+    setMessages(current => [...current, { role:"user", text:question }]);
     setChatInput("");
+    setAssistantLoading(true);
+    try {
+      const response = await fetch("/api/assistant", {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({
+          question,
+          history:previousMessages.slice(-8).map(message => ({role:message.role,content:message.text})),
+          context:{
+            layer:layerLabel,
+            timeIndex,
+            selectedCell:selectedCell ? {latitude:Number(selectedCell.lat.toFixed(4)),longitude:Number(selectedCell.lon.toFixed(4)),value:selectedCell.value,row:selectedCell.row,column:selectedCell.col,altitudeMeters:selectedCell.altitude ?? null} : null
+          }
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "No se pudo consultar el asistente.");
+      setMessages(current => [...current, {role:"assistant",text:data.answer}]);
+    } catch (error) {
+      setMessages(current => [...current, {role:"assistant",text:error instanceof Error ? error.message : "No se pudo conectar con ANDES GUARD AI."}]);
+    } finally {
+      setAssistantLoading(false);
+    }
   };
 
-  const pageTitle = activeView === "terrenos" ? "Mis terrenos" : activeView === "alertas" ? "Alertas" : activeView === "asistente" ? "Asistente IA" : activeView === "configuracion" ? "Configuración" : "Dashboard";
+  const pageTitle = activeView === "comparador" ? "Comparador GFS / ANDES GUARD" : activeView === "terrenos" ? "Mis terrenos" : activeView === "alertas" ? "Alertas" : activeView === "asistente" ? "Asistente IA" : activeView === "configuracion" ? "Configuración" : "Dashboard";
 
   return (
     <main className="app-shell">
@@ -158,12 +183,14 @@ export default function Dashboard() {
           <footer className="footer"><span>ANDES GUARD · MVP Hackathon IA PUCP 2026</span><span><Clock3 size={13}/> Dataset de prueba: julio–agosto 2024 · UTC−5</span></footer>
         </div>}
 
+        {activeView === "comparador" && <div className="content"><PageHeading eyebrow="VALIDACIÓN DE RESOLUCIÓN" title="Comparador GFS vs. ANDES GUARD" description="Compara la entrada meteorológica GFS con la futura salida de superresolución en la misma hora y variable."/><ComparisonView/></div>}
+
         {activeView === "terrenos" && <div className="content"><PageHeading eyebrow="GESTIÓN AGRÍCOLA" title="Mis terrenos" description="Registra y organiza las parcelas que deseas monitorear."/><div className="panel" style={{marginTop:20}}><div className="panel-heading"><div><h3>Terrenos registrados</h3><p>Los registros se mantienen solo durante esta sesión de demostración.</p></div><button className="text-button" onClick={() => setTerrainModal(true)}><Plus size={15}/>Agregar terreno</button></div>
           {terrains.length === 0 ? <div className="empty-inline" style={{padding:"35px 5px"}}><Sprout size={22}/><span>Aún no hay terrenos. Registra tu primera parcela para probar el flujo.</span><button onClick={() => setTerrainModal(true)}>Agregar terreno</button></div> : <div style={{marginTop:16,overflowX:"auto"}}><table style={tableStyle}><thead><tr><th style={thStyle}>Nombre</th><th style={thStyle}>Cultivo</th><th style={thStyle}>Área (ha)</th><th style={thStyle}>Ubicación</th><th style={thStyle}>Acción</th></tr></thead><tbody>{terrains.filter(t => `${t.name} ${t.crop} ${t.location}`.toLowerCase().includes(searchText.toLowerCase())).map(t => <tr key={t.id}><td style={tdStyle}>{t.name}</td><td style={tdStyle}>{t.crop}</td><td style={tdStyle}>{t.area}</td><td style={tdStyle}>{t.location}</td><td style={tdStyle}><button aria-label="Eliminar terreno" style={iconActionStyle} onClick={() => setTerrains(list => list.filter(x => x.id !== t.id))}><Trash2 size={15}/></button></td></tr>)}</tbody></table></div>}</div><footer className="footer"><span>ANDES GUARD · Datos locales de demostración</span><span>{terrains.length} terreno(s) registrado(s)</span></footer></div>}
 
         {activeView === "alertas" && <div className="content"><PageHeading eyebrow="MONITOREO Y PREVENCIÓN" title="Alertas" description="Consulta las alertas generadas para tus zonas agrícolas."/><div className="panel" style={{marginTop:20}}><div className="panel-heading"><div><h3>Centro de alertas</h3><p>Las alertas se habilitarán cuando se conecten los datos y las reglas de riesgo.</p></div><span className="nav-count">0 activas</span></div><div className="empty-selection" style={{height:260}}><div className="empty-icon"><Bell size={22}/></div><strong>No hay alertas disponibles</strong><p>Esta demostración todavía no calcula riesgos meteorológicos ni genera notificaciones.</p></div><div className="source-box"><ShieldAlert size={16}/><span>No se están evaluando condiciones reales. No utilizar esta pantalla para tomar decisiones agrícolas.</span></div></div></div>}
 
-        {activeView === "asistente" && <div className="content"><PageHeading eyebrow="ASISTENCIA AGRÍCOLA" title="Asistente IA" description="Espacio de consulta demostrativo. La conexión con el modelo de IA está pendiente."/><div className="panel" style={{marginTop:20}}><div style={{display:"flex",alignItems:"center",gap:10,borderBottom:"1px solid var(--line)",paddingBottom:14}}><div className="brand-mark"><Activity size={19}/></div><div><strong style={{fontSize:13}}>ANDES GUARD Assistant</strong><div style={{fontSize:10,color:"#89958c",marginTop:3}}>Modo demostración · Sin conexión a IA</div></div></div><div style={{display:"grid",gap:12,padding:"18px 0",minHeight:260,alignContent:"start"}}>{messages.map((m,i) => <div key={i} style={{justifySelf:m.role === "user" ? "end" : "start",maxWidth:"min(680px,90%)",padding:"11px 14px",borderRadius:11,background:m.role === "user" ? "#edf5ee" : "#f5f7f4",fontSize:12,lineHeight:1.6,color:"#435247"}}>{m.text}</div>)}</div><form onSubmit={sendMessage} style={{display:"flex",gap:9,borderTop:"1px solid var(--line)",paddingTop:14}}><input value={chatInput} onChange={e => setChatInput(e.target.value)} placeholder="Escribe una consulta de demostración..." style={textInputStyle}/><button type="submit" style={primaryButtonStyle}><Send size={15}/>Enviar</button></form></div></div>}
+        {activeView === "asistente" && <div className="content"><PageHeading eyebrow="INTELIGENCIA CLIMÁTICA" title="ANDES GUARD AI" description="Consulta e interpreta la información meteorológica de la Cordillera Blanca."/><div className="panel" style={{marginTop:20}}><div style={{display:"flex",alignItems:"center",gap:10,borderBottom:"1px solid var(--line)",paddingBottom:14}}><div className="brand-mark"><Activity size={19}/></div><div style={{flex:1}}><strong style={{fontSize:13}}>ANDES GUARD AI</strong><div style={{fontSize:10,color:"#89958c",marginTop:3}}>Multi-proveedor · Fallback automático · Historial solo en esta sesión</div></div><span style={{fontSize:10,color:"#64736a",background:"#f1f4f1",padding:"6px 9px",borderRadius:20}}>AI Provider Manager</span></div><div style={{display:"grid",gap:12,padding:"18px 0",minHeight:280,maxHeight:460,overflowY:"auto",alignContent:"start"}}>{messages.map((m,i) => <div key={i} style={{justifySelf:m.role === "user" ? "end" : "start",maxWidth:"min(680px,90%)",padding:"11px 14px",borderRadius:11,background:m.role === "user" ? "#edf5ee" : "#f5f7f4",fontSize:12,lineHeight:1.65,color:"#435247",whiteSpace:"pre-wrap"}}>{m.text}</div>)}{assistantLoading && <div style={{justifySelf:"start",padding:"11px 14px",borderRadius:11,background:"#f5f7f4",fontSize:12,color:"#718077"}}>Analizando tu consulta…</div>}</div><div style={{fontSize:10,color:"#89958c",paddingBottom:10}}>Contexto actual: {layerLabel} · Índice temporal {timeIndex+1}/792 · {selectedCell ? `Celda ${selectedCell.row}, ${selectedCell.col}` : "Sin celda seleccionada"}</div><form onSubmit={sendMessage} style={{display:"flex",gap:9,borderTop:"1px solid var(--line)",paddingTop:14}}><input value={chatInput} onChange={e => setChatInput(e.target.value)} disabled={assistantLoading} maxLength={1200} placeholder="Ej. ¿Qué significa la humedad relativa?" style={textInputStyle}/><button type="submit" disabled={assistantLoading || !chatInput.trim()} style={{...primaryButtonStyle,opacity:assistantLoading || !chatInput.trim()?0.6:1}}><Send size={15}/>Enviar</button></form><p style={{...smallMuted,marginTop:10}}>El asistente está limitado a inteligencia climática y agricultura relacionada con el clima. Utiliza datos históricos de prueba; no sustituye un pronóstico operativo ni asesoría agronómica profesional.</p></div></div>}
 
         {activeView === "configuracion" && <div className="content"><PageHeading eyebrow="PREFERENCIAS" title="Configuración" description="Administra las preferencias locales de esta demostración."/><div className="panel" style={{marginTop:20,display:"grid",gap:0}}><div style={settingRowStyle}><div><strong style={settingTitleStyle}>Notificaciones</strong><p style={smallMuted}>Mostrar el indicador visual de notificaciones.</p></div><input type="checkbox" checked={notificationsEnabled} onChange={e => setNotificationsEnabled(e.target.checked)}/></div><div style={settingRowStyle}><div><strong style={settingTitleStyle}>Unidades de visualización</strong><p style={smallMuted}>Preferencia local; aún no modifica los valores del dataset.</p></div><select value={units} onChange={e => setUnits(e.target.value)} style={selectStyle}><option value="metric">Métricas</option><option value="imperial">Imperiales</option></select></div><div style={settingRowStyle}><div><strong style={settingTitleStyle}>Zona de monitoreo</strong><p style={smallMuted}>Dominio geográfico de esta versión.</p></div><span style={{fontSize:12,color:"#526157"}}>Cordillera Blanca</span></div></div></div>}
       </section>
