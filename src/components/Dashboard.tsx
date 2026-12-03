@@ -1,172 +1,196 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import type { FormEvent, CSSProperties } from "react";
 import {
   Activity, Bell, ChevronDown, CloudSun, Droplets, LayoutDashboard,
   Map, MapPin, Mountain, Settings, Sprout, Thermometer, Wind, Leaf,
-  CalendarDays, Menu, Search, ArrowUpRight, ShieldAlert, Clock3
+  CalendarDays, Menu, ArrowUpRight, ShieldAlert, Clock3, Plus, X,
+  Send, CheckCircle2, Trash2
 } from "lucide-react";
 import ClimateMap from "./ClimateMap";
 
 type Layer = "temperature" | "humidity" | "wind" | "elevation";
+type View = "dashboard" | "terrenos" | "alertas" | "asistente" | "configuracion";
+type Cell = { lat:number; lon:number; value:number; row:number; col:number; altitude?:number };
+type Terrain = { id:number; name:string; crop:string; area:string; location:string };
+type ChatMessage = { role:"assistant"|"user"; text:string };
+
+const navItems: { id:View|"mapa"; label:string; icon:typeof LayoutDashboard }[] = [
+  { id:"dashboard", label:"Dashboard", icon:LayoutDashboard },
+  { id:"mapa", label:"Mapa climático", icon:Map },
+  { id:"terrenos", label:"Mis terrenos", icon:Sprout },
+  { id:"alertas", label:"Alertas", icon:Bell },
+  { id:"asistente", label:"Asistente IA", icon:Activity },
+];
 
 export default function Dashboard() {
   const [layer, setLayer] = useState<Layer>("temperature");
   const [timeIndex, setTimeIndex] = useState(0);
   const [mobileMenu, setMobileMenu] = useState(false);
-  const [selectedCell, setSelectedCell] = useState<{lat:number;lon:number;value:number;row:number;col:number;altitude?:number}|null>(null);
+  const [selectedCell, setSelectedCell] = useState<Cell|null>(null);
+  const [activeView, setActiveView] = useState<View>("dashboard");
+  const [activeNav, setActiveNav] = useState<View|"mapa">("dashboard");
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [locationOpen, setLocationOpen] = useState(false);
+  const [terrainModal, setTerrainModal] = useState(false);
+  const [terrainName, setTerrainName] = useState("");
+  const [terrainCrop, setTerrainCrop] = useState("");
+  const [terrainArea, setTerrainArea] = useState("");
+  const [terrainLocation, setTerrainLocation] = useState("");
+  const [terrains, setTerrains] = useState<Terrain[]>([]);
+  const [chatInput, setChatInput] = useState("");
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    { role:"assistant", text:"Hola. Soy el asistente demostrativo de ANDES GUARD. Próximamente podré ayudarte a interpretar las condiciones climáticas de tus terrenos." }
+  ]);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [units, setUnits] = useState("metric");
+  const [searchText, setSearchText] = useState("");
 
-  const selectCell = useCallback((cell: {lat:number;lon:number;value:number;row:number;col:number;altitude?:number}|null) => setSelectedCell(cell), []);
-
+  const selectCell = useCallback((cell:Cell|null) => setSelectedCell(cell), []);
   const layerLabel = useMemo(() => ({
-    temperature: "Temperatura",
-    humidity: "Humedad relativa",
-    wind: "Velocidad del viento",
-    elevation: "Altitud"
+    temperature:"Temperatura", humidity:"Humedad relativa", wind:"Velocidad del viento", elevation:"Altitud"
   }[layer]), [layer]);
 
-  const timeLabel = new Date("2024-07-02T00:00:00Z");
-  timeLabel.setUTCHours(timeLabel.getUTCHours() + timeIndex);
-  const localTime = new Date(timeLabel.getTime() - 5 * 60 * 60 * 1000);
-  const timeText = localTime.toLocaleString("es-PE", {
-    timeZone: "UTC", day: "2-digit", month: "short", year: "numeric",
-    hour: "2-digit", minute: "2-digit", hour12: false
-  });
+  const navigate = (id:View|"mapa") => {
+    setActiveNav(id);
+    setMobileMenu(false);
+    setNotificationsOpen(false);
+    setLocationOpen(false);
+    if (id === "mapa") {
+      setActiveView("dashboard");
+      window.setTimeout(() => document.getElementById("mapa")?.scrollIntoView({ behavior:"smooth", block:"start" }), 0);
+      return;
+    }
+    setActiveView(id);
+    window.scrollTo({ top:0, behavior:"smooth" });
+  };
+
+  const addTerrain = (event:FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!terrainName.trim() || !terrainCrop.trim() || !terrainArea.trim()) return;
+    setTerrains(current => [...current, {
+      id:Date.now(), name:terrainName.trim(), crop:terrainCrop.trim(), area:terrainArea.trim(),
+      location:terrainLocation.trim() || "Cordillera Blanca"
+    }]);
+    setTerrainName(""); setTerrainCrop(""); setTerrainArea(""); setTerrainLocation(""); setTerrainModal(false);
+  };
+
+  const sendMessage = (event:FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const question = chatInput.trim();
+    if (!question) return;
+    setMessages(current => [...current, { role:"user", text:question }, {
+      role:"assistant", text:"Esta es una respuesta de demostración. El asistente todavía no está conectado a un modelo de IA ni a datos meteorológicos. Cuando integremos esos servicios podré responder usando las condiciones de tu zona."
+    }]);
+    setChatInput("");
+  };
+
+  const pageTitle = activeView === "terrenos" ? "Mis terrenos" : activeView === "alertas" ? "Alertas" : activeView === "asistente" ? "Asistente IA" : activeView === "configuracion" ? "Configuración" : "Dashboard";
 
   return (
     <main className="app-shell">
       <aside className={`sidebar ${mobileMenu ? "sidebar-open" : ""}`}>
-        <div className="brand">
-          <div className="brand-mark"><Leaf size={21} /></div>
-          <div><strong>ANDES GUARD</strong><span>CLIMATE INTELLIGENCE</span></div>
-        </div>
+        <div className="brand"><div className="brand-mark"><Leaf size={21}/></div><div><strong>ANDES GUARD</strong><span>CLIMATE INTELLIGENCE</span></div></div>
         <div className="nav-caption">MENÚ PRINCIPAL</div>
         <nav className="nav-list">
-          <a className="nav-item active" href="#"><LayoutDashboard size={18}/>Dashboard</a>
-          <a className="nav-item" href="#mapa"><Map size={18}/>Mapa climático</a>
-          <a className="nav-item" href="#terrenos"><Sprout size={18}/>Mis terrenos</a>
-          <a className="nav-item" href="#alertas"><Bell size={18}/>Alertas <span className="nav-count">0</span></a>
-          <a className="nav-item" href="#asistente"><Activity size={18}/>Asistente IA</a>
+          {navItems.map(item => {
+            const Icon = item.icon;
+            const active = activeNav === item.id;
+            return <button key={item.id} type="button" className={`nav-item ${active ? "active" : ""}`} style={{border:0,background:active ? undefined : "transparent",width:"100%",textAlign:"left",cursor:"pointer"}} onClick={() => navigate(item.id)}><Icon size={18}/>{item.label}{item.id === "alertas" && <span className="nav-count">0</span>}</button>;
+          })}
         </nav>
         <div className="sidebar-bottom">
           <div className="nav-caption">CUENTA</div>
-          <a className="nav-item" href="#configuracion"><Settings size={18}/>Configuración</a>
-          <div className="profile-card">
-            <div className="avatar">AG</div>
-            <div><strong>Agricultor</strong><span>Cuenta de demostración</span></div>
-          </div>
+          <button type="button" className={`nav-item ${activeNav === "configuracion" ? "active" : ""}`} style={{border:0,background:activeView === "configuracion" ? undefined : "transparent",width:"100%",textAlign:"left",cursor:"pointer"}} onClick={() => navigate("configuracion")}><Settings size={18}/>Configuración</button>
+          <div className="profile-card"><div className="avatar">AG</div><div><strong>Agricultor</strong><span>Cuenta de demostración</span></div></div>
         </div>
       </aside>
 
       <section className="main-area">
         <header className="topbar">
           <button className="mobile-toggle icon-button" onClick={() => setMobileMenu(!mobileMenu)} aria-label="Abrir menú"><Menu size={20}/></button>
-          <div className="breadcrumb"><span>Workspace</span><b>/</b><strong>Dashboard</strong></div>
+          <div className="breadcrumb"><span>Workspace</span><b>/</b><strong>{pageTitle}</strong></div>
           <div className="top-actions">
-            <div className="location-chip"><MapPin size={16}/><span>Cordillera Blanca</span><ChevronDown size={14}/></div>
-            <button className="icon-button notification" aria-label="Notificaciones"><Bell size={18}/><i/></button>
+            <div style={{position:"relative"}}>
+              <button type="button" className="location-chip" onClick={() => setLocationOpen(!locationOpen)} aria-expanded={locationOpen}><MapPin size={16}/><span>Cordillera Blanca</span><ChevronDown size={14}/></button>
+              {locationOpen && <div style={popoverStyle}><strong>Zona de monitoreo</strong><p style={smallMuted}>Dominio geográfico disponible en esta demostración.</p><div style={selectedOptionStyle}><CheckCircle2 size={15}/>Cordillera Blanca</div></div>}
+            </div>
+            <div style={{position:"relative"}}>
+              <button className="icon-button notification" aria-label="Notificaciones" onClick={() => setNotificationsOpen(!notificationsOpen)} aria-expanded={notificationsOpen}><Bell size={18}/>{notificationsEnabled && <i/>}</button>
+              {notificationsOpen && <div style={{...popoverStyle, right:0, width:270}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><strong>Notificaciones</strong><button type="button" onClick={() => setNotificationsOpen(false)} style={closeButtonStyle}><X size={15}/></button></div><div style={{padding:"17px 0 5px",display:"flex",gap:9,color:"#87938a",fontSize:11}}><Bell size={17}/><span>No tienes notificaciones. Las alertas aparecerán aquí cuando estén habilitadas.</span></div></div>}
+            </div>
             <div className="top-avatar">AG</div>
           </div>
         </header>
 
-        <div className="content">
-          <div className="page-heading">
-            <div>
-              <div className="eyebrow">CENTRO DE MONITOREO AGRÍCOLA</div>
-              <h1>Buenos días, agricultor <span>☀️</span></h1>
-              <p>Monitorea las condiciones climáticas de tu zona y anticipa posibles riesgos.</p>
-            </div>
-            <div className="date-pill"><CalendarDays size={16}/>Histórico · 02 jul – 04 ago 2024</div>
-          </div>
-
-          <div className="notice">
-            <div className="notice-icon"><CloudSun size={18}/></div>
-            <div><strong>Vista de datos de competencia</strong><span>Se muestra GFS histórico de prueba. Aún no es una predicción del modelo ANDES GUARD.</span></div>
-            <span className="notice-tag">GFS · 27 km</span>
-          </div>
-
+        {activeView === "dashboard" && <div className="content">
+          <div className="page-heading"><div><div className="eyebrow">CENTRO DE MONITOREO AGRÍCOLA</div><h1>Buenos días, agricultor <span>☀️</span></h1><p>Monitorea las condiciones climáticas de tu zona y anticipa posibles riesgos.</p></div><div className="date-pill"><CalendarDays size={16}/>Histórico · 02 jul – 04 ago 2024</div></div>
+          <div className="notice"><div className="notice-icon"><CloudSun size={18}/></div><div><strong>Vista de datos de competencia</strong><span>Se muestra GFS histórico de prueba. Aún no es una predicción del modelo ANDES GUARD.</span></div><span className="notice-tag">GFS · 27 km</span></div>
           <div className="kpi-grid">
-            <article className="kpi-card">
-              <div className="kpi-top"><span>Temperatura GFS</span><span className="kpi-icon amber"><Thermometer size={18}/></span></div>
-              <strong>{selectedCell && layer==="temperature" ? selectedCell.value.toFixed(1) : "--"}<small> °C</small></strong><p>GFS original · ~27 km</p>
-            </article>
-            <article className="kpi-card">
-              <div className="kpi-top"><span>Humedad relativa</span><span className="kpi-icon blue"><Droplets size={18}/></span></div>
-              <strong>{selectedCell && layer==="humidity" ? selectedCell.value.toFixed(1) : "--"}<small> %</small></strong><p>GFS original · ~27 km</p>
-            </article>
-            <article className="kpi-card">
-              <div className="kpi-top"><span>Velocidad del viento</span><span className="kpi-icon slate"><Wind size={18}/></span></div>
-              <strong>{selectedCell && layer==="wind" ? selectedCell.value.toFixed(1) : "--"}<small> m/s</small></strong><p>GFS original · ~27 km</p>
-            </article>
-            <article className="kpi-card">
-              <div className="kpi-top"><span>Altitud del terreno</span><span className="kpi-icon green"><Mountain size={18}/></span></div>
-              <strong>{selectedCell?.altitude !== undefined ? Math.round(selectedCell.altitude).toLocaleString("es-PE") : "--"}<small> m</small></strong><p>Modelo digital de elevación</p>
-            </article>
+            <article className="kpi-card"><div className="kpi-top"><span>Temperatura GFS</span><span className="kpi-icon amber"><Thermometer size={18}/></span></div><strong>{selectedCell && layer === "temperature" ? selectedCell.value.toFixed(1) : "--"}<small> °C</small></strong><p>GFS original · ~27 km</p></article>
+            <article className="kpi-card"><div className="kpi-top"><span>Humedad relativa</span><span className="kpi-icon blue"><Droplets size={18}/></span></div><strong>{selectedCell && layer === "humidity" ? selectedCell.value.toFixed(1) : "--"}<small> %</small></strong><p>GFS original · ~27 km</p></article>
+            <article className="kpi-card"><div className="kpi-top"><span>Velocidad del viento</span><span className="kpi-icon slate"><Wind size={18}/></span></div><strong>{selectedCell && layer === "wind" ? selectedCell.value.toFixed(1) : "--"}<small> m/s</small></strong><p>GFS original · ~27 km</p></article>
+            <article className="kpi-card"><div className="kpi-top"><span>Altitud del terreno</span><span className="kpi-icon green"><Mountain size={18}/></span></div><strong>{selectedCell?.altitude !== undefined ? Math.round(selectedCell.altitude).toLocaleString("es-PE") : "--"}<small> m</small></strong><p>Modelo digital de elevación</p></article>
           </div>
-
           <section className="map-section" id="mapa">
-            <div className="section-heading">
-              <div><h2>Mapa climático</h2><p>Explora las condiciones meteorológicas sobre el relieve andino.</p></div>
-              <div className="map-status"><span className="status-dot"/>Datos de prueba disponibles</div>
-            </div>
+            <div className="section-heading"><div><h2>Mapa climático</h2><p>Explora las condiciones meteorológicas sobre el relieve andino.</p></div><div className="map-status"><span className="status-dot"/>Datos de prueba disponibles</div></div>
             <div className="map-layout">
-              <div className="map-main">
-                <div className="map-toolbar">
-                  <div className="layer-tabs">
-                    <button className={layer==="temperature"?"selected":""} onClick={()=>{setLayer("temperature");setSelectedCell(null);}}><Thermometer size={15}/>Temperatura</button>
-                    <button className={layer==="humidity"?"selected":""} onClick={()=>{setLayer("humidity");setSelectedCell(null);}}><Droplets size={15}/>Humedad</button>
-                    <button className={layer==="wind"?"selected":""} onClick={()=>{setLayer("wind");setSelectedCell(null);}}><Wind size={15}/>Viento</button>
-                    <button className={layer==="elevation"?"selected":""} onClick={()=>{setLayer("elevation");setSelectedCell(null);}}><Mountain size={15}/>Relieve</button>
-                  </div>
-                  <span className="resolution-label">{layer==="elevation"?"DEM · 3 KM":"GFS · 27 KM"}</span>
-                </div>
-                <ClimateMap
-                  layer={layer}
-                  timeIndex={timeIndex}
-                  onSelectCell={selectCell}
-                />
-                <div className="time-control">
-                  <div><strong>Hora del pronóstico</strong><span>Selecciona una de las 792 horas disponibles · UTC</span></div>
-                  <input aria-label="Hora del pronóstico" type="range" min="0" max="791" step="1" value={timeIndex} onChange={(e)=>{setTimeIndex(Number(e.target.value));setSelectedCell(null);}} />
-                  <strong>{timeIndex + 1} / 792</strong>
-                </div>
-                <div className="map-footer">
-                  <span><span className="legend-gradient"/> {layerLabel} · {layer==="temperature"?"°C":layer==="humidity"?"%":layer==="wind"?"m/s":"m"}</span>
-                  <span>*Resolución de destino WRF. La capa térmica actual es GFS de ~27 km.</span>
-                </div>
-              </div>
-              <aside className="detail-panel">
-                <div className="detail-title"><div><span className="eyebrow">DETALLE DE CELDA</span><h3>Condiciones locales</h3></div><MapPin size={18}/></div>
-                {selectedCell ? (
-                  <>
-                    <div className="selected-value">{selectedCell.value.toFixed(1)}<small> {layer==="temperature"?"°C":layer==="humidity"?"%":layer==="wind"?"m/s":"m"}</small></div>
-                    <p className="muted">Valor de {layerLabel.toLowerCase()}</p>
-                    <div className="detail-row"><span>Latitud</span><b>{selectedCell.lat.toFixed(4)}°</b></div>
-                    <div className="detail-row"><span>Longitud</span><b>{selectedCell.lon.toFixed(4)}°</b></div>
-                    <div className="detail-row"><span>Fila / columna</span><b>{selectedCell.row} / {selectedCell.col}</b></div>
-                    {selectedCell.altitude !== undefined && <div className="detail-row"><span>Altitud DEM</span><b>{Math.round(selectedCell.altitude)} m</b></div>}
-                  </>
-                ) : (
-                  <div className="empty-selection"><div className="empty-icon"><MapPin size={22}/></div><strong>Selecciona una celda</strong><p>Haz clic sobre el mapa para consultar sus coordenadas y valor meteorológico.</p></div>
-                )}
-                <div className="source-box"><ShieldAlert size={16}/><span>Datos de prueba. No usar para decisiones agrícolas reales.</span></div>
-              </aside>
+              <div className="map-main"><div className="map-toolbar"><div className="layer-tabs">
+                <button className={layer === "temperature" ? "selected" : ""} onClick={() => {setLayer("temperature");setSelectedCell(null);}}><Thermometer size={15}/>Temperatura</button>
+                <button className={layer === "humidity" ? "selected" : ""} onClick={() => {setLayer("humidity");setSelectedCell(null);}}><Droplets size={15}/>Humedad</button>
+                <button className={layer === "wind" ? "selected" : ""} onClick={() => {setLayer("wind");setSelectedCell(null);}}><Wind size={15}/>Viento</button>
+                <button className={layer === "elevation" ? "selected" : ""} onClick={() => {setLayer("elevation");setSelectedCell(null);}}><Mountain size={15}/>Relieve</button>
+              </div><span className="resolution-label">{layer === "elevation" ? "DEM · 3 KM" : "GFS · 27 KM"}</span></div>
+              <ClimateMap layer={layer} timeIndex={timeIndex} onSelectCell={selectCell}/>
+              <div className="time-control"><div><strong>Hora del pronóstico</strong><span>Selecciona una de las 792 horas disponibles · UTC</span></div><input aria-label="Hora del pronóstico" type="range" min="0" max="791" step="1" value={timeIndex} onChange={e => {setTimeIndex(Number(e.target.value));setSelectedCell(null);}}/><strong>{timeIndex + 1} / 792</strong></div>
+              <div className="map-footer"><span><span className="legend-gradient"/> {layerLabel} · {layer === "temperature" ? "°C" : layer === "humidity" ? "%" : layer === "wind" ? "m/s" : "m"}</span><span>*La capa térmica actual es GFS de ~27 km.</span></div></div>
+              <aside className="detail-panel"><div className="detail-title"><div><span className="eyebrow">DETALLE DE CELDA</span><h3>Condiciones locales</h3></div><MapPin size={18}/></div>
+                {selectedCell ? <><div className="selected-value">{selectedCell.value.toFixed(1)}<small> {layer === "temperature" ? "°C" : layer === "humidity" ? "%" : layer === "wind" ? "m/s" : "m"}</small></div><p className="muted">Valor de {layerLabel.toLowerCase()}</p><div className="detail-row"><span>Latitud</span><b>{selectedCell.lat.toFixed(4)}°</b></div><div className="detail-row"><span>Longitud</span><b>{selectedCell.lon.toFixed(4)}°</b></div><div className="detail-row"><span>Fila / columna</span><b>{selectedCell.row} / {selectedCell.col}</b></div>{selectedCell.altitude !== undefined && <div className="detail-row"><span>Altitud DEM</span><b>{Math.round(selectedCell.altitude)} m</b></div>}</> : <div className="empty-selection"><div className="empty-icon"><MapPin size={22}/></div><strong>Selecciona una celda</strong><p>Haz clic sobre el mapa para consultar sus coordenadas y valor meteorológico.</p></div>}
+                <div className="source-box"><ShieldAlert size={16}/><span>Datos de prueba. No usar para decisiones agrícolas reales.</span></div></aside>
             </div>
           </section>
-
           <div className="bottom-grid">
-            <section className="panel" id="terrenos">
-              <div className="panel-heading"><div><h3>Mis terrenos</h3><p>Ubicaciones agrícolas monitoreadas</p></div><button className="text-button">Ver todos <ArrowUpRight size={14}/></button></div>
-              <div className="empty-inline"><Sprout size={20}/><span>Aún no tienes terrenos registrados.</span><button>Agregar terreno</button></div>
-            </section>
-            <section className="panel" id="alertas">
-              <div className="panel-heading"><div><h3>Alertas recientes</h3><p>Condiciones que requieren atención</p></div><button className="text-button">Ver alertas <ArrowUpRight size={14}/></button></div>
-              <div className="empty-inline"><Bell size={20}/><span>No hay alertas calculadas.</span></div>
-            </section>
+            <section className="panel" id="terrenos"><div className="panel-heading"><div><h3>Mis terrenos</h3><p>Ubicaciones agrícolas monitoreadas</p></div><button className="text-button" onClick={() => navigate("terrenos")}>Ver todos <ArrowUpRight size={14}/></button></div>
+              {terrains.length ? <div style={{paddingTop:12}}>{terrains.slice(0,2).map(t => <div key={t.id} className="detail-row"><span>{t.name} · {t.crop}</span><b>{t.area} ha</b></div>)}</div> : <div className="empty-inline"><Sprout size={20}/><span>Aún no tienes terrenos registrados.</span><button onClick={() => setTerrainModal(true)}>Agregar terreno</button></div>}</section>
+            <section className="panel" id="alertas"><div className="panel-heading"><div><h3>Alertas recientes</h3><p>Condiciones que requieren atención</p></div><button className="text-button" onClick={() => navigate("alertas")}>Ver alertas <ArrowUpRight size={14}/></button></div><div className="empty-inline"><Bell size={20}/><span>No hay alertas calculadas.</span></div></section>
           </div>
           <footer className="footer"><span>ANDES GUARD · MVP Hackathon IA PUCP 2026</span><span><Clock3 size={13}/> Dataset de prueba: julio–agosto 2024 · UTC−5</span></footer>
-        </div>
+        </div>}
+
+        {activeView === "terrenos" && <div className="content"><PageHeading eyebrow="GESTIÓN AGRÍCOLA" title="Mis terrenos" description="Registra y organiza las parcelas que deseas monitorear."/><div className="panel" style={{marginTop:20}}><div className="panel-heading"><div><h3>Terrenos registrados</h3><p>Los registros se mantienen solo durante esta sesión de demostración.</p></div><button className="text-button" onClick={() => setTerrainModal(true)}><Plus size={15}/>Agregar terreno</button></div>
+          {terrains.length === 0 ? <div className="empty-inline" style={{padding:"35px 5px"}}><Sprout size={22}/><span>Aún no hay terrenos. Registra tu primera parcela para probar el flujo.</span><button onClick={() => setTerrainModal(true)}>Agregar terreno</button></div> : <div style={{marginTop:16,overflowX:"auto"}}><table style={tableStyle}><thead><tr><th style={thStyle}>Nombre</th><th style={thStyle}>Cultivo</th><th style={thStyle}>Área (ha)</th><th style={thStyle}>Ubicación</th><th style={thStyle}>Acción</th></tr></thead><tbody>{terrains.filter(t => `${t.name} ${t.crop} ${t.location}`.toLowerCase().includes(searchText.toLowerCase())).map(t => <tr key={t.id}><td style={tdStyle}>{t.name}</td><td style={tdStyle}>{t.crop}</td><td style={tdStyle}>{t.area}</td><td style={tdStyle}>{t.location}</td><td style={tdStyle}><button aria-label="Eliminar terreno" style={iconActionStyle} onClick={() => setTerrains(list => list.filter(x => x.id !== t.id))}><Trash2 size={15}/></button></td></tr>)}</tbody></table></div>}</div><footer className="footer"><span>ANDES GUARD · Datos locales de demostración</span><span>{terrains.length} terreno(s) registrado(s)</span></footer></div>}
+
+        {activeView === "alertas" && <div className="content"><PageHeading eyebrow="MONITOREO Y PREVENCIÓN" title="Alertas" description="Consulta las alertas generadas para tus zonas agrícolas."/><div className="panel" style={{marginTop:20}}><div className="panel-heading"><div><h3>Centro de alertas</h3><p>Las alertas se habilitarán cuando se conecten los datos y las reglas de riesgo.</p></div><span className="nav-count">0 activas</span></div><div className="empty-selection" style={{height:260}}><div className="empty-icon"><Bell size={22}/></div><strong>No hay alertas disponibles</strong><p>Esta demostración todavía no calcula riesgos meteorológicos ni genera notificaciones.</p></div><div className="source-box"><ShieldAlert size={16}/><span>No se están evaluando condiciones reales. No utilizar esta pantalla para tomar decisiones agrícolas.</span></div></div></div>}
+
+        {activeView === "asistente" && <div className="content"><PageHeading eyebrow="ASISTENCIA AGRÍCOLA" title="Asistente IA" description="Espacio de consulta demostrativo. La conexión con el modelo de IA está pendiente."/><div className="panel" style={{marginTop:20}}><div style={{display:"flex",alignItems:"center",gap:10,borderBottom:"1px solid var(--line)",paddingBottom:14}}><div className="brand-mark"><Activity size={19}/></div><div><strong style={{fontSize:13}}>ANDES GUARD Assistant</strong><div style={{fontSize:10,color:"#89958c",marginTop:3}}>Modo demostración · Sin conexión a IA</div></div></div><div style={{display:"grid",gap:12,padding:"18px 0",minHeight:260,alignContent:"start"}}>{messages.map((m,i) => <div key={i} style={{justifySelf:m.role === "user" ? "end" : "start",maxWidth:"min(680px,90%)",padding:"11px 14px",borderRadius:11,background:m.role === "user" ? "#edf5ee" : "#f5f7f4",fontSize:12,lineHeight:1.6,color:"#435247"}}>{m.text}</div>)}</div><form onSubmit={sendMessage} style={{display:"flex",gap:9,borderTop:"1px solid var(--line)",paddingTop:14}}><input value={chatInput} onChange={e => setChatInput(e.target.value)} placeholder="Escribe una consulta de demostración..." style={textInputStyle}/><button type="submit" style={primaryButtonStyle}><Send size={15}/>Enviar</button></form></div></div>}
+
+        {activeView === "configuracion" && <div className="content"><PageHeading eyebrow="PREFERENCIAS" title="Configuración" description="Administra las preferencias locales de esta demostración."/><div className="panel" style={{marginTop:20,display:"grid",gap:0}}><div style={settingRowStyle}><div><strong style={settingTitleStyle}>Notificaciones</strong><p style={smallMuted}>Mostrar el indicador visual de notificaciones.</p></div><input type="checkbox" checked={notificationsEnabled} onChange={e => setNotificationsEnabled(e.target.checked)}/></div><div style={settingRowStyle}><div><strong style={settingTitleStyle}>Unidades de visualización</strong><p style={smallMuted}>Preferencia local; aún no modifica los valores del dataset.</p></div><select value={units} onChange={e => setUnits(e.target.value)} style={selectStyle}><option value="metric">Métricas</option><option value="imperial">Imperiales</option></select></div><div style={settingRowStyle}><div><strong style={settingTitleStyle}>Zona de monitoreo</strong><p style={smallMuted}>Dominio geográfico de esta versión.</p></div><span style={{fontSize:12,color:"#526157"}}>Cordillera Blanca</span></div></div></div>}
       </section>
+
+      {terrainModal && <div style={modalBackdropStyle} role="presentation" onMouseDown={e => {if (e.target === e.currentTarget) setTerrainModal(false);}}><form onSubmit={addTerrain} style={modalStyle}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:18}}><div><div className="eyebrow">NUEVA PARCELA</div><h2 style={{fontFamily:"Manrope",fontSize:18,margin:"5px 0 0"}}>Agregar terreno</h2></div><button type="button" style={closeButtonStyle} onClick={() => setTerrainModal(false)} aria-label="Cerrar"><X size={18}/></button></div><label style={fieldLabelStyle}>Nombre del terreno<input required value={terrainName} onChange={e => setTerrainName(e.target.value)} placeholder="Ej. Parcela Norte" style={textInputStyle}/></label><label style={fieldLabelStyle}>Cultivo principal<input required value={terrainCrop} onChange={e => setTerrainCrop(e.target.value)} placeholder="Ej. Papa" style={textInputStyle}/></label><label style={fieldLabelStyle}>Área (hectáreas)<input required type="number" min="0.01" step="0.01" value={terrainArea} onChange={e => setTerrainArea(e.target.value)} placeholder="Ej. 2.5" style={textInputStyle}/></label><label style={fieldLabelStyle}>Referencia de ubicación<input value={terrainLocation} onChange={e => setTerrainLocation(e.target.value)} placeholder="Ej. Callejón de Huaylas" style={textInputStyle}/></label><div style={{display:"flex",justifyContent:"flex-end",gap:9,marginTop:20}}><button type="button" style={secondaryButtonStyle} onClick={() => setTerrainModal(false)}>Cancelar</button><button type="submit" style={primaryButtonStyle}><Plus size={15}/>Guardar terreno</button></div><p style={{...smallMuted,marginTop:12}}>Registro local de demostración. No se guarda en una base de datos.</p></form></div>}
     </main>
   );
 }
+
+function PageHeading({eyebrow,title,description}:{eyebrow:string;title:string;description:string}) {
+  return <div className="page-heading"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{description}</p></div></div>;
+}
+
+const popoverStyle:CSSProperties = { position:"absolute", top:"calc(100% + 10px)", zIndex:50, background:"white", border:"1px solid #e7ece7", borderRadius:10, boxShadow:"0 8px 28px #17251d18", padding:14, width:245, color:"#35443a", fontSize:12 };
+const selectedOptionStyle:CSSProperties = { display:"flex",alignItems:"center",gap:8,padding:"9px 10px",borderRadius:7,background:"#edf5ee",color:"#24653f",fontWeight:600 };
+const closeButtonStyle:CSSProperties = { border:0,background:"transparent",color:"#718077",cursor:"pointer",padding:5,display:"grid",placeItems:"center" };
+const smallMuted:CSSProperties = { fontSize:10,color:"#89958c",lineHeight:1.5,margin:"5px 0 10px" };
+const tableStyle:CSSProperties = { width:"100%",borderCollapse:"collapse",fontSize:11,textAlign:"left" };
+const thStyle:CSSProperties = { padding:"11px 10px",color:"#87938a",fontWeight:600,borderBottom:"1px solid #e7ece7" };
+const tdStyle:CSSProperties = { padding:"12px 10px",color:"#435247",borderBottom:"1px solid #edf0ed" };
+const iconActionStyle:CSSProperties = { border:0,background:"#fff1ef",color:"#b45b50",borderRadius:6,padding:7,cursor:"pointer" };
+const textInputStyle:CSSProperties = { width:"100%",minWidth:0,border:"1px solid #dfe7df",borderRadius:8,padding:"10px 11px",fontFamily:"inherit",fontSize:12,color:"#35443a",background:"white",outlineColor:"#23845a" };
+const selectStyle:CSSProperties = { border:"1px solid #dfe7df",borderRadius:8,padding:"8px 10px",fontSize:11,color:"#526157",background:"white" };
+const primaryButtonStyle:CSSProperties = { border:0,borderRadius:8,background:"#23845a",color:"white",padding:"10px 13px",fontSize:11,fontWeight:600,display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,cursor:"pointer",whiteSpace:"nowrap" };
+const secondaryButtonStyle:CSSProperties = { border:"1px solid #dfe7df",borderRadius:8,background:"white",color:"#526157",padding:"10px 13px",fontSize:11,cursor:"pointer" };
+const settingRowStyle:CSSProperties = { display:"flex",justifyContent:"space-between",alignItems:"center",gap:20,padding:"17px 4px",borderBottom:"1px solid #edf0ed" };
+const settingTitleStyle:CSSProperties = { fontSize:12,color:"#35443a" };
+const fieldLabelStyle:CSSProperties = { display:"grid",gap:7,fontSize:11,fontWeight:600,color:"#526157",marginTop:13 };
+const modalBackdropStyle:CSSProperties = { position:"fixed",inset:0,zIndex:100,background:"#17251d66",display:"grid",placeItems:"center",padding:16 };
+const modalStyle:CSSProperties = { width:"min(100%,440px)",background:"white",borderRadius:14,padding:22,boxShadow:"0 18px 60px #0003" };
