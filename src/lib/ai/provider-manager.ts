@@ -14,25 +14,45 @@ type ProviderConfig = {
 type ProviderResult = { answer: string; provider: string; model: string; attempts: Array<{ provider: string; status: "success" | "failed"; reason?: string }> };
 
 function getProviders(): ProviderConfig[] {
-  return [
+  const providers: ProviderConfig[] = [
     {
-      id: "gemini", label: "Gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-      apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || "gemini-2.5-flash", enabled: Boolean(process.env.GEMINI_API_KEY)
+      id: "gemini",
+      label: "Gemini",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+      apiKey: process.env.GEMINI_API_KEY,
+      model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+      enabled: Boolean(process.env.GEMINI_API_KEY),
     },
     {
-      id: "groq-120b", label: "Groq 120B", baseUrl: "https://api.groq.com/openai/v1/chat/completions",
-      apiKey: process.env.GROQ_API_KEY, model: process.env.GROQ_MODEL_PRIMARY || "openai/gpt-oss-120b", enabled: Boolean(process.env.GROQ_API_KEY)
+      id: "groq-120b",
+      label: "Groq 120B",
+      baseUrl: "https://api.groq.com/openai/v1/chat/completions",
+      apiKey: process.env.GROQ_API_KEY,
+      model: process.env.GROQ_MODEL_PRIMARY || "openai/gpt-oss-120b",
+      enabled: Boolean(process.env.GROQ_API_KEY),
     },
     {
-      id: "groq-20b", label: "Groq 20B", baseUrl: "https://api.groq.com/openai/v1/chat/completions",
-      apiKey: process.env.GROQ_API_KEY, model: process.env.GROQ_MODEL_SECONDARY || "openai/gpt-oss-20b", enabled: Boolean(process.env.GROQ_API_KEY)
+      id: "groq-20b",
+      label: "Groq 20B",
+      baseUrl: "https://api.groq.com/openai/v1/chat/completions",
+      apiKey: process.env.GROQ_API_KEY,
+      model: process.env.GROQ_MODEL_SECONDARY || "openai/gpt-oss-20b",
+      enabled: Boolean(process.env.GROQ_API_KEY),
     },
     {
-      id: "openrouter", label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1/chat/completions",
-      apiKey: process.env.OPENROUTER_API_KEY, model: process.env.OPENROUTER_MODEL || "openrouter/free",
-      siteUrl: process.env.OPENROUTER_SITE_URL || "http://localhost:3000", enabled: Boolean(process.env.OPENROUTER_API_KEY)
+      id: "openrouter",
+      label: "OpenRouter",
+      baseUrl: "https://openrouter.ai/api/v1/chat/completions",
+      apiKey: process.env.OPENROUTER_API_KEY,
+      model: process.env.OPENROUTER_MODEL || "openrouter/free",
+      siteUrl: process.env.OPENROUTER_SITE_URL || "http://localhost:3000",
+      enabled: Boolean(process.env.OPENROUTER_API_KEY),
     },
-  ].filter(provider => provider.enabled && provider.apiKey && provider.model);
+  ];
+
+  return providers.filter(
+    (provider) => provider.enabled && Boolean(provider.apiKey) && Boolean(provider.model)
+  );
 }
 
 function safeReason(status: number): string {
