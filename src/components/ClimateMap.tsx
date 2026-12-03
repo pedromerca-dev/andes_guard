@@ -42,7 +42,8 @@ export default function ClimateMap({layer,timeIndex,onSelectCell}:Props) {
   const [dem,setDem] = useState<any>(null);
   const onSelectRef = useRef(onSelectCell);
   useEffect(() => { onSelectRef.current = onSelectCell; }, [onSelectCell]);
-  const [mapError,setMapError] = useState("");\n  const [mapReady,setMapReady] = useState(false);
+  const [mapError,setMapError] = useState("");
+  const [mapReady,setMapReady] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -71,7 +72,7 @@ export default function ClimateMap({layer,timeIndex,onSelectCell}:Props) {
       zoom:8.1,
       minZoom:6,
       maxZoom:15,
-      attributionControl:true
+      attributionControl:{}
     });
     map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),"top-right");
     map.addControl(new maplibregl.ScaleControl({unit:"metric"}),"bottom-left");
@@ -95,7 +96,7 @@ export default function ClimateMap({layer,timeIndex,onSelectCell}:Props) {
         const p=feature.properties as any;
         const coords=e.lngLat;
         const altitude = nearestAltitude(coords.lat, coords.lng, demRef.current);
-        onSelectRef.current({lat:coords.lat,lon:coords.lng,value:Number(p.value),row:Number(p.row),col:Number(p.col),altitude});
+        onSelectRef.current({lat:coords.lat,lon:coords.lng,value:Number(p.value),row:Number(p.row),col:Number(p.col),altitude:altitude ?? undefined});
       });
       map.on("click","dem-fill",(e)=>{
         if (layerRef.current !== "elevation") return;
@@ -106,7 +107,8 @@ export default function ClimateMap({layer,timeIndex,onSelectCell}:Props) {
       map.on("mouseleave","dem-fill",()=>{map.getCanvas().style.cursor="";});
       map.on("mouseenter","climate-fill",()=>{map.getCanvas().style.cursor="pointer";});
       map.on("mouseleave","climate-fill",()=>{map.getCanvas().style.cursor="";});
-      mapRef.current=map;\n      setMapReady(true);
+      mapRef.current=map;
+      setMapReady(true);
     });
     return ()=>{map.remove();mapRef.current=null;};
   },[]);
