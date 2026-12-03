@@ -74,6 +74,8 @@ export default function ClimateMap({layer,timeIndex,onSelectCell}:Props) {
       maxZoom:15,
       attributionControl:{}
     });
+    const resizeObserver = new ResizeObserver(() => map.resize());
+    resizeObserver.observe(container.current);
     map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),"top-right");
     map.addControl(new maplibregl.ScaleControl({unit:"metric"}),"bottom-left");
     map.on("error",(e)=>{ if (e.error) setMapError("No se pudo cargar alguna tesela del mapa base. Revisa tu conexión."); });
@@ -110,7 +112,7 @@ export default function ClimateMap({layer,timeIndex,onSelectCell}:Props) {
       mapRef.current=map;
       setMapReady(true);
     });
-    return ()=>{map.remove();mapRef.current=null;};
+    return ()=>{resizeObserver.disconnect();map.remove();mapRef.current=null;};
   },[]);
 
   useEffect(()=>{
