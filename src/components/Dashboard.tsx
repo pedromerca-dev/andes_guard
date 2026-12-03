@@ -51,7 +51,7 @@ export default function Dashboard() {
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [units, setUnits] = useState("metric");
   const [searchText, setSearchText] = useState("");
-  const chatEndRef = useRef<HTMLDivElement>(null);
+  const chatMessagesRef = useRef<HTMLDivElement>(null);
 
   const selectCell = useCallback((cell:Cell|null) => setSelectedCell(cell), []);
   const layerLabel = useMemo(() => ({
@@ -59,7 +59,8 @@ export default function Dashboard() {
   }[layer]), [layer]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    const viewport = chatMessagesRef.current;
+    if (viewport) viewport.scrollTo({ top: viewport.scrollHeight, behavior: "smooth" });
   }, [messages, assistantLoading, activeView]);
 
   const navigate = (id:View|"mapa") => {
@@ -198,7 +199,7 @@ export default function Dashboard() {
 
         {activeView === "alertas" && <div className="content"><PageHeading eyebrow="MONITOREO Y PREVENCIÓN" title="Alertas" description="Consulta las alertas generadas para tus zonas agrícolas."/><div className="panel" style={{marginTop:20}}><div className="panel-heading"><div><h3>Centro de alertas</h3><p>Las alertas se habilitarán cuando se conecten los datos y las reglas de riesgo.</p></div><span className="nav-count">0 activas</span></div><div className="empty-selection" style={{height:260}}><div className="empty-icon"><Bell size={22}/></div><strong>No hay alertas disponibles</strong><p>Esta demostración todavía no calcula riesgos meteorológicos ni genera notificaciones.</p></div><div className="source-box"><ShieldAlert size={16}/><span>No se están evaluando condiciones reales. No utilizar esta pantalla para tomar decisiones agrícolas.</span></div></div></div>}
 
-        {activeView === "asistente" && <div className="content"><PageHeading eyebrow="INTELIGENCIA CLIMÁTICA" title="ANDES GUARD AI" description="Consulta e interpreta la información meteorológica de la Cordillera Blanca."/><div className="panel assistant-panel" style={{marginTop:20}}><div className="assistant-header"><div className="brand-mark"><Activity size={19}/></div><div style={{flex:1}}><strong style={{fontSize:13}}>ANDES GUARD AI</strong><div style={{fontSize:10,color:"#89958c",marginTop:3}}>Multi-proveedor · Fallback automático · Historial solo en esta sesión</div></div><span style={{fontSize:10,color:"#64736a",background:"#f1f4f1",padding:"6px 9px",borderRadius:20}}>AI Provider Manager</span></div><div className="assistant-messages">{messages.map((m,i) => <div key={i} className={`assistant-message ${m.role === "user" ? "user" : "bot"}`}><MessageContent text={m.text}/></div>)}{assistantLoading && <div className="assistant-message bot assistant-thinking"><span className="typing-dots"><i/><i/><i/></span>Analizando información climática…</div>}<div ref={chatEndRef}/></div><div className="assistant-context">Contexto actual: {layerLabel} · Índice temporal {timeIndex+1}/792 · {selectedCell ? `Celda ${selectedCell.row}, ${selectedCell.col}` : "Sin celda seleccionada"}</div>{messages.length === 1 && <div className="assistant-suggestions">
+        {activeView === "asistente" && <div className="content assistant-page"><div className="panel assistant-panel"><div className="assistant-header"><div className="brand-mark"><Activity size={19}/></div><div style={{flex:1}}><strong style={{fontSize:13}}>ANDES GUARD AI</strong><div style={{fontSize:10,color:"#89958c",marginTop:3}}>Multi-proveedor · Fallback automático · Historial solo en esta sesión</div></div><span style={{fontSize:10,color:"#64736a",background:"#f1f4f1",padding:"6px 9px",borderRadius:20}}>AI Provider Manager</span></div><div className="assistant-messages" ref={chatMessagesRef}>{messages.map((m,i) => <div key={i} className={`assistant-message ${m.role === "user" ? "user" : "bot"}`}><MessageContent text={m.text}/></div>)}{assistantLoading && <div className="assistant-message bot assistant-thinking"><span className="typing-dots"><i/><i/><i/></span>Analizando información climática…</div>}</div><div className="assistant-context">Contexto actual: {layerLabel} · Índice temporal {timeIndex+1}/792 · {selectedCell ? `Celda ${selectedCell.row}, ${selectedCell.col}` : "Sin celda seleccionada"}</div>{messages.length === 1 && <div className="assistant-suggestions">
               <span>Consultas sugeridas</span>
               <button type="button" onClick={() => setChatInput("¿Dónde se encuentra la Cordillera Blanca?")}>Ubicación de la Cordillera Blanca</button>
               <button type="button" onClick={() => setChatInput("¿Qué diferencia existe entre temperatura y humedad relativa?")}>Temperatura y humedad</button>
